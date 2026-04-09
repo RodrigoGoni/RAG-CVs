@@ -1,0 +1,42 @@
+# Environment & secrets
+.env
+geminiApikey
+GrokApykey
+pineconeApikey
+
+# CV document (personal data — add locally, do not commit)
+data/*.pdf
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Distribution / packaging
+dist/
+build/
+*.egg-info/
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Streamlit
+.streamlit/
+
+# Sentence-transformers cache
+.cache/
+
+# Pinecone / LangChain cache
+.langchain.db
