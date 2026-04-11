@@ -7,7 +7,7 @@ El documento es vectorizado y almacenado en **Pinecone**; las respuestas son gen
 
 ## Demo
 
-<video src="docs/Screencast%20from%202026-04-11%2012-07-40.webm" controls width="100%"></video>
+<video src="docs/demo.mp4" controls width="100%"></video>
 
 ---
 
