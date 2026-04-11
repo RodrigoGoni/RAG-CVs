@@ -5,6 +5,12 @@ El documento es vectorizado y almacenado en **Pinecone**; las respuestas son gen
 
 ---
 
+## Demo
+
+<video src="docs/Screencast%20from%202026-04-11%2012-07-40.webm" controls width="100%"></video>
+
+---
+
 ## Arquitectura
 
 ```
@@ -139,6 +145,7 @@ Abrir en el navegador: [http://localhost:8501](http://localhost:8501)
 
 Ejemplos de preguntas:
 - ¿Cuál es la experiencia laboral?
+  de dichas experiencias cual es el mas importantes para un trabajo de robotica?
 - ¿Qué tecnologías domina?
 - ¿Cuál es el nivel de educacion?
 - What programming languages does the candidate know?
