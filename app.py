@@ -11,6 +11,7 @@ Run:
 """
 
 import streamlit as st
+from langchain_core.messages import AIMessage, HumanMessage
 
 from src.rag_chain import build_chain, invoke
 
@@ -75,10 +76,19 @@ if question:
     with st.chat_message("assistant"):
         with st.spinner("Buscando informacion relevante y generando respuesta..."):
             try:
+                # Build LangChain message history from stored messages
+                chat_history = []
+                for msg in st.session_state.messages:
+                    if msg["role"] == "user":
+                        chat_history.append(HumanMessage(content=msg["content"]))
+                    elif msg["role"] == "assistant":
+                        chat_history.append(AIMessage(content=msg["content"]))
+
                 result = invoke(
                     question=question,
                     chain=st.session_state.chain,
                     retriever=st.session_state.retriever,
+                    chat_history=chat_history,
                 )
                 st.markdown(result.answer)
 

@@ -17,8 +17,9 @@ from dataclasses import dataclass
 from typing import List
 
 from langchain_core.documents import Document
+from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.output_parsers import StrOutputParser
-from langchain_core.prompts import ChatPromptTemplate
+from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.runnables import RunnablePassthrough
 from langchain_groq import ChatGroq
 
@@ -43,6 +44,7 @@ _HUMAN_TEMPLATE = (
 
 _PROMPT = ChatPromptTemplate.from_messages([
     ("system", _SYSTEM_PROMPT),
+    MessagesPlaceholder("chat_history"),
     ("human", _HUMAN_TEMPLATE),
 ])
 
@@ -86,8 +88,9 @@ def build_chain():
 
     chain = (
         {
-            "context": retriever | _format_docs,
-            "question": RunnablePassthrough(),
+            "context": (lambda x: x["question"]) | retriever | _format_docs,
+            "question": lambda x: x["question"],
+            "chat_history": lambda x: x["chat_history"],
         }
         | _PROMPT
         | llm
@@ -101,7 +104,12 @@ def build_chain():
 # Public invoke function
 # ---------------------------------------------------------------------------
 
-def invoke(question: str, chain, retriever) -> RAGResult:
+def invoke(
+    question: str,
+    chain,
+    retriever,
+    chat_history: List = None,
+) -> RAGResult:
     """
     Run the RAG pipeline for a single question.
 
@@ -113,6 +121,8 @@ def invoke(question: str, chain, retriever) -> RAGResult:
         Pre-built LCEL chain returned by `build_chain()`.
     retriever : VectorStoreRetriever
         Pre-built retriever returned by `build_chain()`.
+    chat_history : list, optional
+        List of HumanMessage / AIMessage objects representing prior turns.
 
     Returns
     -------
@@ -120,7 +130,13 @@ def invoke(question: str, chain, retriever) -> RAGResult:
         .answer          — generated text answer from the LLM
         .source_documents — list of Document chunks used as context
     """
-    answer: str = chain.invoke(question)
+    if chat_history is None:
+        chat_history = []
+
+    answer: str = chain.invoke({
+        "question": question,
+        "chat_history": chat_history,
+    })
     source_docs: List[Document] = retriever.invoke(question)
 
     return RAGResult(answer=answer, source_documents=source_docs)
