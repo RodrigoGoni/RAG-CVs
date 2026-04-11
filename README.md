@@ -7,7 +7,7 @@ El documento es vectorizado y almacenado en **Pinecone**; las respuestas son gen
 
 ## Demo
 
-<video src="docs/demo.mp4" controls width="100%"></video>
+[![Demo del sistema](docs/demo-thumbnail.png)](https://github.com/RodrigoGoni/RAG-CVs/blob/main/docs/demo.mp4)
 
 ---
 
