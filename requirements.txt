@@ -5,6 +5,7 @@ langchain-huggingface==0.1.2
 langchain-google-genai==2.1.12
 langchain-qdrant==0.2.0
 langchain-experimental==0.3.4
+langgraph>=0.2,<0.3
 google-genai>=1.0.0
 qdrant-client>=1.17.1
 sentence-transformers==3.4.1
