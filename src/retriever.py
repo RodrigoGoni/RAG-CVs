@@ -1,42 +1,49 @@
 """
 retriever.py
 ------------
-Builds a LangChain VectorStoreRetriever backed by an existing Pinecone index.
+Builds a LangChain VectorStoreRetriever backed by a Qdrant collection.
 
-The retriever is created once and can be reused across multiple queries.
+Each agent has its own collection (named "cv_{agent_slug}"), so retrieval
+is always scoped to one person's CV.
 """
 
 from langchain_huggingface import HuggingFaceEmbeddings
-from langchain_pinecone import PineconeVectorStore
+from langchain_qdrant import QdrantVectorStore
 from langchain_core.vectorstores import VectorStoreRetriever
+from qdrant_client import QdrantClient
 
 from src import config
 
 
-def build_retriever() -> VectorStoreRetriever:
+def _collection_name(agent_slug: str) -> str:
+    """Return the Qdrant collection name for a given agent slug."""
+    return f"{config.QDRANT_COLLECTION_PREFIX}_{agent_slug}"
+
+
+def build_retriever(agent_slug: str) -> VectorStoreRetriever:
     """
-    Connect to the existing Pinecone index and return a retriever.
+    Construct a retriever scoped to one person's CV collection in Qdrant.
+
+    Parameters
+    ----------
+    agent_slug : str
+        Agent identifier (e.g. "rodrigo", "tomas"). Must match a key in
+        config.AGENTS and a collection that has already been ingested.
 
     Returns
     -------
     VectorStoreRetriever
-        LangChain retriever configured to return the top-K most
-        semantically similar chunks for a given query.
-
-    Raises
-    ------
-    Exception
-        If the Pinecone index does not exist or credentials are invalid.
+        Configured retriever using cosine similarity, returning TOP_K docs.
     """
     embeddings = HuggingFaceEmbeddings(model_name=config.EMBED_MODEL)
+    client = QdrantClient(url=config.QDRANT_URL)
+    collection = _collection_name(agent_slug)
 
-    vector_store = PineconeVectorStore(
-        index_name=config.PINECONE_INDEX_NAME,
+    vector_store = QdrantVectorStore(
+        client=client,
+        collection_name=collection,
         embedding=embeddings,
-        pinecone_api_key=config.PINECONE_API_KEY,
-        namespace=config.PINECONE_NAMESPACE,
     )
-
     return vector_store.as_retriever(
         search_type="similarity",
         search_kwargs={"k": config.TOP_K},
