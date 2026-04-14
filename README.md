@@ -1,7 +1,11 @@
-# RAG CV Chatbot
+# RAG CV Chatbot — Multi-Agente (rama `feature/multi-agent`)
 
-Chatbot que responde preguntas sobre un CV usando **Retrieval-Augmented Generation (RAG)**.  
-El documento es vectorizado y almacenado en **Pinecone**; las respuestas son generadas por **Groq** (`llama-3.1-8b-instant`) a través de un pipeline **LangChain**.
+> **Nota:** La versión RAG simple original (Pinecone + Groq) vive en la rama `main`.  
+> Esta rama implementa un sistema **multi-agente local** con Qdrant + vLLM + LangGraph.
+
+Chatbot que responde preguntas sobre múltiples CVs usando **Retrieval-Augmented Generation (RAG)** con un sistema de **agentes por persona** orquestado mediante **LangGraph**.  
+Cada persona tiene su propio agente RAG, colección Qdrant y prompt especializado.  
+El LLM se ejecuta **completamente local** en GPU mediante **vLLM** (`Qwen2.5-32B-Instruct-AWQ`).
 
 ---
 
@@ -11,25 +15,37 @@ El documento es vectorizado y almacenado en **Pinecone**; las respuestas son gen
 
 ---
 
-## Arquitectura
+## Sistema multi-agente — Diagrama de flujo
+
+El flujo está implementado como un **StateGraph de LangGraph** compilado.  
+Las líneas punteadas representan el **conditional edge** (decisión tomada con `re.match`).
+
+![Diagrama de flujo del sistema multi-agente](docs/agent_flow.png)
+
+| Nodo | Función |
+|---|---|
+| `route_node` | `re.search()` sobre la query detecta qué personas se mencionan |
+| conditional edge | `re.match(r'^single$', route_type)` elige la rama |
+| `rag_single_node` | Invoca 1 `PersonAgent` con su colección Qdrant propia |
+| `rag_multi_node` | `ThreadPoolExecutor` — N agentes en paralelo, cada uno solo habla de sí mismo |
+| `synthesize_node` | LLM combina las respuestas individuales en una comparación unificada |
+
+---
+
+## Arquitectura general
 
 ```
 Pregunta del usuario
-        |
-        v
-  [HuggingFace Embeddings]     (all-MiniLM-L6-v2, local)
-        |
-        v
-  [Pinecone Vector Store]  <-- busqueda por similitud coseno (top-4 chunks)
-        |
-        v
-   [ChatPrompt]             contexto del CV + pregunta
-        |
-        v
-   [Groq LLM]               llama-3.1-8b-instant
-        |
-        v
-   Respuesta + fuentes
+        │
+        ▼
+  route_node  ──  re.search() detecta slugs (rodrigo / tomas / ambos)
+        │
+        │  conditional_edge  re.match(r'^single$', route_type)
+        ├─── single ──► PersonAgent(slug)  ──► Qdrant cv_{slug}       ──► Respuesta
+        │
+        └─── multi  ──► PersonAgent × N  (paralelo)  ──► Qdrant cv_*
+                              │
+                        synthesize_node  ──► LLM combina sin alucinar ──► Comparación
 ```
 
 ---
@@ -37,21 +53,31 @@ Pregunta del usuario
 ## Estructura del proyecto
 
 ```
-RAG-cvs/
-├── .env                  # Credenciales reales (NO subir al repo)
-├── .env.example          # Plantilla de variables de entorno
+RAG-CVs/
+├── .env                      # Credenciales reales (NO subir al repo)
+├── .env.example              # Plantilla de variables de entorno
 ├── .gitignore
 ├── README.md
 ├── requirements.txt
+├── docker-compose.yml        # Qdrant + vLLM + app
+├── Dockerfile.app
 ├── data/
-│   └── cv.pdf            # Tu CV en PDF (agregar localmente, NO subir al repo)
-├── src/
-│   ├── __init__.py
-│   ├── config.py         # Variables de entorno y constantes del pipeline
-│   ├── ingestion.py      # Script de indexacion: PDF -> Pinecone
-│   ├── retriever.py      # Construccion del VectorStoreRetriever de LangChain
-│   └── rag_chain.py      # Pipeline RAG completo (LCEL)
-└── app.py                # Interfaz de chat con Streamlit
+│   └── cvs/                  # CVs en PDF por persona (NO subir al repo)
+│       ├── rodrigo.pdf
+│       └── tomas.pdf
+├── docs/
+│   └── agent_flow.png        # Diagrama del grafo LangGraph
+└── src/
+    ├── config.py             # Configuración: Qdrant, vLLM, agentes
+    ├── ingestion.py          # Indexación por persona: --agent rodrigo|tomas|all
+    ├── retriever.py          # QdrantVectorStore retriever (por colección)
+    ├── rag_chain.py          # Shim: re-exporta run() y preload_agents()
+    └── agents/
+        ├── registry.py       # Catálogo de agentes (slug → nombre, colección)
+        ├── person_agent.py   # PersonAgent: retriever + prompt + chain por persona
+        ├── router.py         # Detección: keywords + fallback LLM
+        ├── graph.py          # LangGraph StateGraph compilado (flujo principal)
+        └── orchestrator.py   # API pública: run() delega en rag_graph.invoke()
 ```
 
 ---
@@ -59,27 +85,27 @@ RAG-cvs/
 ## Requisitos previos
 
 - Python 3.10 o superior
-- Cuenta en [Groq](https://console.groq.com) (API key gratuita)
-- Cuenta en [Pinecone](https://app.pinecone.io) (tier gratuito)
+- Docker + Docker Compose
+- GPU NVIDIA con ≥ 24 GB VRAM (probado en RTX A5000 24 GB)
+- `nvidia-container-toolkit` instalado y configurado
 
 ---
 
 ## Setup
 
-### 1. Clonar el repositorio
+### 1. Clonar el repositorio y moverse a la rama
 
 ```bash
 git clone <url-del-repo>
-cd RAG-cvs
+cd RAG-CVs
+git checkout feature/multi-agent
 ```
 
 ### 2. Crear entorno virtual e instalar dependencias
 
 ```bash
 python -m venv .venv
-source .venv/bin/activate        # Linux / macOS
-# .venv\Scripts\activate         # Windows
-
+source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
@@ -89,93 +115,90 @@ pip install -r requirements.txt
 cp .env.example .env
 ```
 
-Editar `.env` con tus API keys:
+Para desarrollo local (sin Docker):
 
-```
-GROQ_API_KEY=gsk_...
-PINECONE_API_KEY=pcsk_...
-```
-
-### 4. Agregar el CV
-
-Colocar el archivo PDF del CV en:
-
-```
-data/cv.pdf
+```env
+QDRANT_URL=http://localhost:6333
+VLLM_BASE_URL=http://localhost:8000/v1
+VLLM_MODEL=Qwen/Qwen2.5-32B-Instruct-AWQ
+VLLM_API_KEY=no-key
+DEFAULT_AGENT=rodrigo
 ```
 
-### 5. Indexar el CV en Pinecone (ejecutar una sola vez)
+### 4. Agregar los CVs
+
+```
+data/cvs/rodrigo.pdf
+data/cvs/tomas.pdf
+```
+
+### 5. Levantar Qdrant y vLLM con Docker
 
 ```bash
-python -m src.ingestion
+# Solo Qdrant (para desarrollo local con Streamlit fuera de Docker)
+docker compose up qdrant -d
+
+# Stack completo
+docker compose up -d
 ```
 
-Salida esperada:
+> vLLM descarga el modelo (~18 GB) en el primer arranque. Puede tardar varios minutos.
 
-```
-10:00:00 [INFO] Loading PDF: data/cv.pdf
-10:00:01 [INFO] Loaded 3 page(s).
-10:00:01 [INFO] Split into 18 chunk(s).
-10:00:01 [INFO] Loading embedding model: all-MiniLM-L6-v2
-10:00:04 [INFO] Index 'cv-rag' already exists.
-10:00:06 [INFO] Ingestion complete. 18 chunk(s) indexed.
-```
-
-Para indexar un CV en otra ruta:
+### 6. Indexar los CVs
 
 ```bash
-python -m src.ingestion --cv-path /ruta/a/mi_cv.pdf
+python -m src.ingestion --agent all
+
+# O uno por uno
+python -m src.ingestion --agent rodrigo
+python -m src.ingestion --agent tomas
 ```
 
-### 6. Iniciar la aplicacion
+### 7. Iniciar la aplicación
 
 ```bash
 streamlit run app.py
 ```
 
-Abrir en el navegador: [http://localhost:8501](http://localhost:8501)
+Abrir: [http://localhost:8501](http://localhost:8501)
 
 ---
 
 ## Uso
 
-1. Escribir una pregunta en castellano o ingles sobre el CV.
-2. La respuesta se genera en segundos usando los fragmentos mas relevantes del documento.
-3. Expandir **"Contexto recuperado del CV"** para ver los fragmentos exactos usados.
-
-Ejemplos de preguntas:
-- ¿Cuál es la experiencia laboral?
-  de dichas experiencias cual es el mas importantes para un trabajo de robotica?
-- ¿Qué tecnologías domina?
-- ¿Cuál es el nivel de educacion?
-- What programming languages does the candidate know?
+| Pregunta | Comportamiento |
+|---|---|
+| `¿Qué experiencia tiene Rodrigo?` | Invoca solo el agente Rodrigo |
+| `¿Qué lenguajes maneja Tomás?` | Invoca solo el agente Tomás |
+| `Compará la experiencia de Rodrigo y Tomás` | Ambos agentes en paralelo → síntesis unificada |
+| `¿Qué experiencia tiene?` (sin nombre) | Usa `DEFAULT_AGENT` (rodrigo) |
 
 ---
 
 ## Variables de entorno
 
-| Variable | Descripcion | Default |
+| Variable | Descripción | Default |
 |---|---|---|
-| `GROQ_API_KEY` | API key de Groq | — (requerida) |
-| `PINECONE_API_KEY` | API key de Pinecone | — (requerida) |
-| `PINECONE_INDEX_NAME` | Nombre del indice Pinecone | `cv-rag` |
-| `PINECONE_CLOUD` | Proveedor cloud del indice | `aws` |
-| `PINECONE_REGION` | Region del indice | `us-east-1` |
-| `EMBED_MODEL` | Modelo de embeddings (HuggingFace) | `all-MiniLM-L6-v2` |
-| `GROQ_MODEL` | Modelo LLM de Groq | `llama-3.1-8b-instant` |
-| `TOP_K` | Numero de chunks a recuperar | `4` |
+| `QDRANT_URL` | URL de Qdrant | `http://localhost:6333` |
+| `VLLM_BASE_URL` | URL base de la API OpenAI-compatible de vLLM | `http://localhost:8000/v1` |
+| `VLLM_MODEL` | Modelo a usar | `Qwen/Qwen2.5-32B-Instruct-AWQ` |
+| `VLLM_API_KEY` | API key (cualquier valor para local) | `no-key` |
+| `DEFAULT_AGENT` | Agente por defecto cuando no se detecta nombre | `rodrigo` |
+| `EMBED_MODEL` | Modelo de embeddings (HuggingFace local) | `all-MiniLM-L6-v2` |
+| `TOP_K` | Chunks a recuperar por agente | `4` |
 | `CHUNK_SIZE` | Tamaño de cada chunk (tokens aprox) | `500` |
 | `CHUNK_OVERLAP` | Solapamiento entre chunks | `50` |
 
 ---
 
-## Stack tecnologico
+## Stack tecnológico
 
-| Componente | Libreria / Servicio |
+| Componente | Librería / Servicio |
 |---|---|
-| LLM | [Groq](https://groq.com) — `llama-3.1-8b-instant` |
-| Vector DB | [Pinecone](https://pinecone.io) (Serverless) |
-| Embeddings | `sentence-transformers/all-MiniLM-L6-v2` (local) |
+| LLM | [vLLM](https://vllm.ai) — `Qwen2.5-32B-Instruct-AWQ` (local, GPU) |
+| Vector DB | [Qdrant](https://qdrant.tech) (local, Docker) |
+| Embeddings | `sentence-transformers/all-MiniLM-L6-v2` (local, CPU) |
+| Orquestación | [LangGraph](https://github.com/langchain-ai/langgraph) `StateGraph` |
 | Framework RAG | [LangChain](https://python.langchain.com) (LCEL) |
 | UI | [Streamlit](https://streamlit.io) |
-| Carga de PDF | `pypdf` via `langchain-community` |
+| Deploy | Docker Compose (3 servicios: qdrant, vllm, app) |
