@@ -18,56 +18,40 @@ load_dotenv(override=True)
 PROJECT_ROOT: Path = Path(__file__).resolve().parent.parent
 
 
-def _require(key: str) -> str:
-    """
-    Retrieve a required environment variable.
+# --- Qdrant (local vector database) ---
+QDRANT_URL: str = os.getenv("QDRANT_URL", "http://qdrant:6333")
+QDRANT_COLLECTION_PREFIX: str = os.getenv("QDRANT_COLLECTION_PREFIX", "cv")
+QDRANT_DIMENSION: int = 384  # Dimension of all-MiniLM-L6-v2 embeddings
+QDRANT_METRIC: str = "Cosine"
 
-    Parameters
-    ----------
-    key : str
-        Name of the environment variable.
+# --- vLLM (local LLM server with OpenAI-compatible API) ---
+VLLM_BASE_URL: str = os.getenv("VLLM_BASE_URL", "http://vllm:8000/v1")
+VLLM_MODEL: str = os.getenv("VLLM_MODEL", "Qwen/Qwen2.5-32B-Instruct-AWQ")
+VLLM_API_KEY: str = os.getenv("VLLM_API_KEY", "no-key")
 
-    Returns
-    -------
-    str
-        Value of the environment variable.
-
-    Raises
-    ------
-    EnvironmentError
-        If the variable is not set or is empty.
-    """
-    value = os.getenv(key, "").strip()
-    if not value:
-        raise EnvironmentError(f"Required environment variable '{key}' is not set.")
-    return value
-
-
-# --- API credentials ---
-GROQ_API_KEY: str = _require("GROQ_API_KEY")
-PINECONE_API_KEY: str = _require("PINECONE_API_KEY")
-GEMINI_API_KEY: str = _require("GEMINI_API_KEY")
-
-# --- Pinecone index ---
-PINECONE_INDEX_NAME: str = os.getenv("PINECONE_INDEX_NAME", "cv-rag")
-PINECONE_NAMESPACE: str = os.getenv("PINECONE_NAMESPACE", "recursive")
-PINECONE_CLOUD: str = os.getenv("PINECONE_CLOUD", "aws")
-PINECONE_REGION: str = os.getenv("PINECONE_REGION", "us-east-1")
-PINECONE_DIMENSION: int = 384          # Dimension of all-MiniLM-L6-v2 embeddings
-PINECONE_METRIC: str = "cosine"
+# --- Gemini (only used for semantic chunking, optional) ---
+GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "")
 
 # --- Embedding model (runs locally via sentence-transformers) ---
 EMBED_MODEL: str = os.getenv("EMBED_MODEL", "all-MiniLM-L6-v2")
 
-# --- Groq LLM ---
-GROQ_MODEL: str = os.getenv("GROQ_MODEL", "llama-3.1-8b-instant")
+# --- Multi-agent configuration ---
+# Key   = agent slug (lowercase, no spaces) — also used as Qdrant collection suffix
+# display_name = shown in the Streamlit UI
+# pdf   = path to the CV PDF (relative to PROJECT_ROOT)
+AGENTS: dict = {
+    "rodrigo": {
+        "display_name": "Rodrigo",
+        "pdf": str(PROJECT_ROOT / "data" / "cvs" / "rodrigo.pdf"),
+    },
+    "tomas": {
+        "display_name": "Tomás",
+        "pdf": str(PROJECT_ROOT / "data" / "cvs" / "tomas.pdf"),
+    },
+}
+DEFAULT_AGENT: str = os.getenv("DEFAULT_AGENT", "rodrigo")
 
 # --- RAG parameters ---
 TOP_K: int = int(os.getenv("TOP_K", "4"))
 CHUNK_SIZE: int = int(os.getenv("CHUNK_SIZE", "500"))
 CHUNK_OVERLAP: int = int(os.getenv("CHUNK_OVERLAP", "50"))
-
-# --- Data paths ---
-# Override CV_PATH in .env to use a file outside the project directory.
-# Default: <project_root>/data/cv.pdf
-CV_PATH: Path = Path(os.getenv("CV_PATH", str(PROJECT_ROOT / "data" / "cv.pdf")))

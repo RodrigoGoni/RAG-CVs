@@ -1,12 +1,12 @@
 langchain==0.3.20
-langchain-groq==0.3.2
-langchain-pinecone==0.2.4
+langchain-openai==0.3.9
 langchain-community==0.3.19
 langchain-huggingface==0.1.2
 langchain-google-genai==2.1.12
-google-genai>=1.0.0
+langchain-qdrant==0.2.0
 langchain-experimental==0.3.4
-pinecone==6.0.2
+google-genai>=1.0.0
+qdrant-client>=1.17.1
 sentence-transformers==3.4.1
 pypdf==5.4.0
 streamlit==1.44.0
