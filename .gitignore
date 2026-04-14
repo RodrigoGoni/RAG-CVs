@@ -4,8 +4,9 @@ geminiApikey
 GrokApykey
 pineconeApikey
 
-# CV document (personal data — add locally, do not commit)
+# CV documents (personal data — add locally, do not commit)
 data/*.pdf
+data/cvs/
 
 # Python
 __pycache__/
