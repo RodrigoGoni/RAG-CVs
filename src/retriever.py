@@ -45,6 +45,10 @@ def build_retriever(agent_slug: str) -> VectorStoreRetriever:
         embedding=embeddings,
     )
     return vector_store.as_retriever(
-        search_type="similarity",
-        search_kwargs={"k": config.TOP_K},
+        search_type="mmr",
+        search_kwargs={
+            "k": config.TOP_K,
+            "fetch_k": config.TOP_K * 4,   # candidate pool for MMR
+            "lambda_mult": 0.6,             # 0=max diversity, 1=max relevance
+        },
     )

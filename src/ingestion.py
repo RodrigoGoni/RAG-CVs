@@ -58,10 +58,16 @@ def _fix_spaced_line(line: str) -> str:
         cleaned = re.sub(r"(?<=[^\s]) (?=[^\s])", "", line)
         cleaned = re.sub(r" {2,}", " ", cleaned)
         return cleaned
-    return line
+    # Also collapse residual double/triple spaces that survive the above check
+    return re.sub(r" {2,}", " ", line)
 
 
 def clean_spaced_text(text: str) -> str:
+    # Step 1: collapse the PDF artifact pattern  "word\n \nword"  → "word word"
+    # This occurs when a line wraps inside a justified column and each token
+    # lands on its own line separated by a lone space line.
+    text = re.sub(r"\n \n", " ", text)
+    # Step 2: clean remaining lines individually (handle double-spaced chars)
     return "\n".join(_fix_spaced_line(ln) for ln in text.split("\n"))
 
 

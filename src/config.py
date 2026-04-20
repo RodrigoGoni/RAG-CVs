@@ -33,7 +33,7 @@ VLLM_API_KEY: str = os.getenv("VLLM_API_KEY", "no-key")
 GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "")
 
 # --- Embedding model (runs locally via sentence-transformers) ---
-EMBED_MODEL: str = os.getenv("EMBED_MODEL", "all-MiniLM-L6-v2")
+EMBED_MODEL: str = os.getenv("EMBED_MODEL", "paraphrase-multilingual-MiniLM-L12-v2")
 
 # --- Multi-agent configuration ---
 # Key   = agent slug (lowercase, no spaces) — also used as Qdrant collection suffix
@@ -52,6 +52,6 @@ AGENTS: dict = {
 DEFAULT_AGENT: str = os.getenv("DEFAULT_AGENT", "rodrigo")
 
 # --- RAG parameters ---
-TOP_K: int = int(os.getenv("TOP_K", "4"))
+TOP_K: int = int(os.getenv("TOP_K", "6"))
 CHUNK_SIZE: int = int(os.getenv("CHUNK_SIZE", "500"))
 CHUNK_OVERLAP: int = int(os.getenv("CHUNK_OVERLAP", "50"))

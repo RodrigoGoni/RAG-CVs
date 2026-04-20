@@ -94,7 +94,14 @@ class PersonAgent:
         prompt = _build_prompt(self.display_name)
 
         def _format_docs(docs: List[Document]) -> str:
-            return "\n\n".join(doc.page_content for doc in docs)
+            seen: set = set()
+            unique: List[Document] = []
+            for doc in docs:
+                key = doc.page_content.strip()
+                if key not in seen:
+                    seen.add(key)
+                    unique.append(doc)
+            return "\n\n".join(doc.page_content for doc in unique)
 
         self._chain = (
             {
@@ -138,7 +145,15 @@ class PersonAgent:
             "question": question,
             "chat_history": chat_history,
         })
-        source_docs = self._retriever.invoke(question)
+        # Retrieve docs and deduplicate for display (same dedup logic as _format_docs)
+        raw_docs = self._retriever.invoke(question)
+        seen: set = set()
+        source_docs: List[Document] = []
+        for doc in raw_docs:
+            key = doc.page_content.strip()
+            if key not in seen:
+                seen.add(key)
+                source_docs.append(doc)
 
         return RAGResult(
             agent_slug=self.slug,
